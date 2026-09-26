@@ -38,12 +38,28 @@ public class TsvLexiconLoader private constructor(
             return TsvLexiconLoader(lang, map)
         }
 
-        /** Loads from an asset */
+        /**
+         * Loads from an asset.
+         *
+         * ⚠️ [onWarn] is forwarded, and that is the point of it being here.
+         *
+         * This overload used to call [fromStream] without it, so the parameter fell back to
+         * its no-op default: a line with no tab, or an IPA symbol the alphabet cannot map,
+         * was dropped and nothing said so. The same TSV parsed through [fromStream] reported
+         * both. A lexicon that silently loses entries is worse than one that fails to load —
+         * the word simply comes out mispronounced, and the cause is invisible.
+         *
+         * The two most recent defects fixed in this engine were both of this shape: the
+         * custom lexicon ignored on the English path, and out-of-vocabulary phonemes dropped
+         * by the tokenizer. Both returned normally.
+         */
         public fun fromAsset(
             context: Context,
             assetPath: String,
             lang: String,
             alphabet: PhoneticAlphabet = PhoneticAlphabet.IPA,
-        ): TsvLexiconLoader = fromStream(context.assets.open(assetPath), lang, alphabet)
+            onWarn: (String) -> Unit = {},
+        ): TsvLexiconLoader =
+            fromStream(context.assets.open(assetPath), lang, alphabet, onWarn)
     }
 }

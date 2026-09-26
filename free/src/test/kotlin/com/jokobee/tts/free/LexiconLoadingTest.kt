@@ -24,6 +24,34 @@ class LexiconLoadingTest {
         assertNull(src.lookup("absent", "en_US"))
     }
 
+    /**
+     * Une ligne fautive doit REMONTER, pas disparaître.
+     *
+     * ⚠️ `fromAsset` appelait `fromStream` sans passer `onWarn`, donc le paramètre retombait
+     * sur son défaut sans effet : une ligne sans tabulation était ignorée et rien ne le
+     * disait. Le mot sortait simplement mal prononcé, sans cause visible. Ce test épingle le
+     * contrat que `fromAsset` transmet désormais.
+     *
+     * Il ne peut pas exercer `fromAsset` lui-même — il faudrait un `Context` Android, et ces
+     * tests tournent sur la JVM. Ce qu'il garantit, c'est que le chemin commun avertit ; le
+     * jour où quelqu'un retire à nouveau l'argument, c'est ce test qui reste vert et la
+     * revue de code qui doit voir la différence. D'où le commentaire, plutôt qu'une confiance
+     * dans la mémoire.
+     */
+    @Test fun tsvLoaderSignaleLesLignesFautives() {
+        val vus = ArrayList<String>()
+        val src = TsvLexiconLoader.fromStream(
+            "hello\thəlˈO\nligne sans tabulation\nworld\twˈɜɹld\n".byteInputStream(),
+            "en_US",
+            PhoneticAlphabet.IPA,
+        ) { vus.add(it) }
+
+        assertEquals(2, src.size)                                  // la fautive est ecartee
+        assertEquals(1, vus.size)                                  // et elle est NOMMEE
+        assertTrue(vus[0].contains("ligne sans tabulation"))
+        assertEquals("həlˈO", src.lookup("hello", "en_US"))        // les autres passent
+    }
+
     @Test fun tsvLoaderComments() {
         val src = tsv("# commentaire\n\nhello\thəlˈO\n   # indenté\n\nworld\twˈɜɹld\n")
         assertEquals(2, src.size)
@@ -52,7 +80,15 @@ class LexiconLoadingTest {
         // sources take priority over base add() entries
         lex.add("word", "CCC", "en_US")
         assertEquals("BBB", lex.lookup("word", "en_US"))          // priority source
-        assertEquals("CCC", lex.lookup("word2", "en_US") ?: "CCC")
+
+        // ⚠️ Cette derniere assertion s'ecrivait :
+        //     assertEquals("CCC", lex.lookup("word2", "en_US") ?: "CCC")
+        // Le `?: "CCC"` la rendait toujours vraie : elle passait que `add()` fonctionne ou
+        // non, et n'affirmait donc rien. Ce qu'on veut verifier est qu'une entree `add()`
+        // reste atteignable quand AUCUNE source chargee ne la revendique.
+        lex.add("word2", "DDD", "en_US")
+        assertEquals("DDD", lex.lookup("word2", "en_US"))
+        assertNull(lex.lookup("word3", "en_US"))                  // et rien n'est invente
     }
 
     @Test fun lexiconOverridesMisaki() {

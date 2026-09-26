@@ -6,6 +6,39 @@ tracking (see [README](README.md#modules--tiers)).
 
 ## [Unreleased]
 
+### Fixed — `TsvLexiconLoader.fromAsset` dropped its warnings
+
+- **`onWarn` is forwarded.** `fromAsset` called `fromStream` without it, so the parameter
+  fell back to its no-op default: a line with no tab, or an IPA symbol the alphabet cannot
+  map, was skipped and nothing said so. The word came out mispronounced with nothing naming
+  the cause. The same TSV parsed through `fromStream` reported both.
+
+  Third defect of this exact shape in a row — the custom lexicon ignored on the English
+  path, out-of-vocabulary phonemes dropped by the tokenizer, and now this. All three
+  returned normally.
+
+- **The guard that proves it is on the device, and it was seen failing first.** The JVM test
+  written for it passes its own lambda straight to `fromStream`, so it stays **green** if
+  someone removes the argument from `fromAsset` again — it cannot see the defect it exists
+  for. `LexiconAssetDeviceTest` goes through the real path, on an asset whose second line has
+  no tab: `expected:<1> but was:<0>` without the fix, green with it.
+
+- **`lexiconPriorityOrder` ended on an assertion that was always true**
+  (`assertEquals("CCC", lookup(...) ?: "CCC")`). It asserted nothing whether `add()` worked
+  or not. It now checks what was meant: an `add()` entry stays reachable when no loaded
+  source claims that word, and an absent word still returns null.
+
+### Added — the file-based lexicon path is documented
+
+- **`docs/USAGE.md` now covers loading your own glossary from a plain TSV.** The capability
+  was already there and free — `TsvLexiconLoader` is public API in `:core` — but appeared in
+  no guide, so the only documented route was hand-writing a `LexiconSource` class. A customer
+  with a medical or legal glossary has a file, not a class.
+
+  Documented: the file format, `onWarn` and why to pass it, `PhoneticAlphabet.ARPABET`, one
+  language per file, the priority order (loaded sources beat `add()`, last loaded wins), and
+  that the lexicon outranks the G2P — so a wrong entry costs more than a missing one.
+
 ### Fixed — English dropped out-of-vocabulary phonemes, silently
 
 - **`PhonemePost` is now applied on the English path too.** It is the safety net that

@@ -123,6 +123,61 @@ val tts2 = Tts.create(context,
 
 ---
 
+## Your own lexicon, from a file
+
+A domain glossary — medical, legal, technical, product names — does not need a Kotlin class.
+It is a **plain TSV**: one word, a tab, its pronunciation. No encryption, no proprietary
+container, nothing to compile.
+
+```
+# medical-fr.tsv — comments and blank lines are ignored
+dyspnée	dispne
+tachycardie	takikaʁdi
+anticoagulant	ɑ̃tikoagylɑ̃
+```
+
+```kotlin
+import com.jokobee.tts.core.PhoneticAlphabet
+import com.jokobee.tts.core.TsvLexiconLoader
+
+// From your app's assets…
+tts.lexicon.load(
+    TsvLexiconLoader.fromAsset(context, "medical-fr.tsv", lang = "fr") { line ->
+        Log.w("lexicon", "ligne ignorée : $line")
+    },
+)
+
+// …or from a file the user supplies at runtime.
+tts.lexicon.load(
+    file.inputStream().use { TsvLexiconLoader.fromStream(it, lang = "fr", onWarn = ::report) },
+)
+```
+
+**Pass `onWarn`.** A line with no tab, or a symbol the alphabet cannot map, is skipped — and
+without `onWarn` it is skipped *silently*. The word then comes out mispronounced with nothing
+naming the cause. `onWarn` receives the offending line.
+
+**ARPABET is accepted** where that is what you have:
+
+```kotlin
+TsvLexiconLoader.fromAsset(context, "terms-en.tsv", lang = "en_US",
+    alphabet = PhoneticAlphabet.ARPABET)     // "K AE1 T" → stored as kˈæt
+```
+
+### Three rules worth knowing before you build the file
+
+| | |
+|---|---|
+| **One file, one language.** | The `lang` is fixed at load time; a loader only answers for it. Ship `medical-fr.tsv`, `medical-es.tsv`, and load each with its own language. |
+| **Loaded sources beat `add()`.** | `lexicon.add(word, ipa, lang)` is the base layer; every `load(...)` sits above it, and the **last** one loaded wins. So a bulk glossary overrides a hot correction, not the reverse — call `add()` for a one-off only when no loaded source claims that word. |
+| **The lexicon outranks the G2P.** | It is consulted first, for every language. A wrong entry is therefore worse than a missing one: it replaces an output that was probably right. Check the entries you add. |
+
+The pronunciation column is IPA as the model consumes it. To find the IPA the engine would
+produce on its own for a word — a good starting point before you correct it — phonemize it
+once and read the result.
+
+---
+
 ## Advanced: explicit model/voice loading
 
 For custom setups (e.g. the Pro tier swapping in an updated model), the lower-level API
